@@ -7,7 +7,6 @@ import re
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
-from openpyxl.utils import get_column_letter
 
 
 # =====================================================
@@ -98,6 +97,27 @@ supabase = conectar_supabase()
 
 def somente_numeros(valor):
     return re.sub(r"\D", "", str(valor or ""))
+
+
+def formatar_nome(valor):
+    """Padroniza nomes com a primeira letra de cada palavra maiúscula."""
+    return " ".join(
+        palavra.capitalize()
+        for palavra in str(valor or "").strip().split()
+    )
+
+
+def normalizar_campo_nome(chave):
+    st.session_state[chave] = formatar_nome(st.session_state.get(chave, ""))
+
+
+def formatar_data_br(valor):
+    if not valor:
+        return ""
+    try:
+        return date.fromisoformat(str(valor)[:10]).strftime("%d/%m/%Y")
+    except (TypeError, ValueError):
+        return str(valor)
 
 
 def validar_cpf(cpf, descricao):
@@ -202,7 +222,6 @@ def gerar_excel(funcionarios):
 
     ws.append(cabecalhos)
 
-    # Formatação do cabeçalho
     for celula in ws[1]:
 
         celula.font = Font(
@@ -221,7 +240,6 @@ def gerar_excel(funcionarios):
             vertical="center"
         )
 
-    # Buscar convidados
     todos_convidados = buscar_todos_convidados()
 
     convidados_por_funcionario = {}
@@ -234,7 +252,6 @@ def gerar_excel(funcionarios):
             funcionario_id, []
         ).append(convidado)
 
-    # Organizar funcionários e convidados
     for funcionario in funcionarios:
 
         convidados = convidados_por_funcionario.get(
@@ -244,43 +261,29 @@ def gerar_excel(funcionarios):
         if not convidados:
             convidados = [None]
 
-        for indice, convidado in enumerate(convidados):
+        for indice_convidado, convidado in enumerate(convidados):
 
-            # Primeira linha: dados do funcionário
-            if indice == 0:
-
-                matricula = funcionario.get("matricula", "")
-                cpf_funcionario = funcionario.get("cpf", "")
-                tempo_servico = funcionario.get("tempo_servico", "")
-                nome_guerra = funcionario.get("nome_guerra", "")
-                funcao = funcionario.get("funcao", "")
-
-            # Demais linhas: dados do funcionário ficam vazios
-            else:
-
-                matricula = ""
-                cpf_funcionario = ""
-                tempo_servico = ""
-                nome_guerra = ""
-                funcao = ""
-
+            # Dados do funcionário aparecem somente na primeira linha.
             ws.append([
-                matricula,
-                cpf_funcionario,
-                tempo_servico,
-                nome_guerra,
-                funcao,
+                funcionario.get("matricula", "") if indice_convidado == 0 else "",
+                funcionario.get("cpf", "") if indice_convidado == 0 else "",
+                funcionario.get("tempo_servico", "") if indice_convidado == 0 else "",
+                funcionario.get("nome_guerra", "") if indice_convidado == 0 else "",
+                funcionario.get("funcao", "") if indice_convidado == 0 else "",
                 convidado.get("nome", "") if convidado else "",
                 convidado.get("idade", "") if convidado else "",
                 convidado.get("cpf", "") if convidado else "",
                 convidado.get("grau_parentesco", "") if convidado else "",
-                convidado.get("data_nascimento", "") if convidado else ""
+                formatar_data_br(convidado.get("data_nascimento")) if convidado else ""
             ])
 
-        # Uma linha totalmente vazia entre funcionários
-        ws.append([""] * 10)
+        # Uma linha totalmente vazia separa um funcionário do próximo.
+        ws.append([None] * len(cabecalhos))
 
-    # Larguras das colunas
+    # Remove a linha separadora excedente após o último funcionário.
+    if funcionarios and ws.max_row > 1:
+        ws.delete_rows(ws.max_row)
+
     larguras = [
         16, 20, 20, 22, 22,
         30, 18, 20, 22, 20
@@ -288,16 +291,17 @@ def gerar_excel(funcionarios):
 
     for indice, largura in enumerate(larguras, start=1):
 
-        coluna = get_column_letter(indice)
+        coluna = ws.cell(
+            row=1,
+            column=indice
+        ).column_letter
+
         ws.column_dimensions[coluna].width = largura
 
     ws.freeze_panes = "A2"
-
-    # Filtro sem incluir a linha vazia final
-    ws.auto_filter.ref = f"A1:J{max(ws.max_row - 1, 1)}"
+    ws.auto_filter.ref = ws.dimensions
 
     arquivo = BytesIO()
-
     wb.save(arquivo)
     arquivo.seek(0)
 
@@ -315,8 +319,7 @@ aba_cadastro, aba_consulta = st.tabs([
 
 
 # =====================================================
-# ABA NOVO CADASTRO
-# ACESSO LIVRE - SEM SENHA
+# ABA NOVO CADASTRO - ACESSO LIVRE
 # =====================================================
 
 with aba_cadastro:
@@ -349,7 +352,9 @@ with aba_cadastro:
 
         nome_guerra = st.text_input(
             "Nome de guerra *",
-            key="nome_guerra_func"
+            key="nome_guerra_func",
+            on_change=normalizar_campo_nome,
+            args=("nome_guerra_func",)
         )
 
         funcao = st.text_input(
@@ -363,7 +368,7 @@ with aba_cadastro:
 
     st.caption(
         "O cadastro de convidados é opcional. "
-        "Você pode adicionar um ou vários convidados, sem limite fixo."
+        "Você pode adicionar um ou vários convidados."
     )
 
     if "quantidade_convidados" not in st.session_state:
@@ -391,7 +396,9 @@ with aba_cadastro:
 
                     nome_convidado = st.text_input(
                         "Nome do convidado *",
-                        key=f"nome_convidado_{i}"
+                        key=f"nome_convidado_{i}",
+                        on_change=normalizar_campo_nome,
+                        args=(f"nome_convidado_{i}",)
                     )
 
                     idade_convidado = st.number_input(
@@ -412,9 +419,11 @@ with aba_cadastro:
 
                 with g2:
 
-                    parentesco = st.text_input(
+                    parentesco = st.selectbox(
                         "Grau de parentesco *",
-                        placeholder="Ex.: cônjuge, filho, irmão",
+                        ["Esposa", "Filho", "Mãe", "Pai"],
+                        index=None,
+                        placeholder="Selecione o parentesco",
                         key=f"parentesco_convidado_{i}"
                     )
 
@@ -423,6 +432,7 @@ with aba_cadastro:
                         value=date.today(),
                         min_value=date(1900, 1, 1),
                         max_value=date.today(),
+                        format="DD/MM/YYYY",
                         key=f"nascimento_convidado_{i}"
                     )
 
@@ -523,7 +533,7 @@ with aba_cadastro:
                         "matricula": matricula.strip(),
                         "cpf": somente_numeros(cpf_funcionario),
                         "tempo_servico": tempo_servico.strip(),
-                        "nome_guerra": nome_guerra.strip(),
+                        "nome_guerra": formatar_nome(nome_guerra),
                         "funcao": funcao.strip()
                     }
 
@@ -541,7 +551,7 @@ with aba_cadastro:
 
                         registros_convidados.append({
                             "funcionario_id": funcionario_criado["id"],
-                            "nome": convidado["nome"],
+                            "nome": formatar_nome(convidado["nome"]),
                             "idade": convidado["idade"],
                             "cpf": somente_numeros(convidado["cpf"]),
                             "grau_parentesco": convidado["parentesco"],
@@ -567,7 +577,6 @@ with aba_cadastro:
                             "convidado(s) cadastrado(s) com sucesso."
                         )
 
-                    # Limpar campos do funcionário
                     for chave in [
                         "matricula_func",
                         "cpf_func",
@@ -578,7 +587,6 @@ with aba_cadastro:
 
                         st.session_state.pop(chave, None)
 
-                    # Limpar campos dos convidados
                     for i in range(
                         st.session_state.quantidade_convidados
                     ):
@@ -624,8 +632,7 @@ with aba_cadastro:
 
 
 # =====================================================
-# ABA CONSULTA
-# ACESSO SOMENTE ADMINISTRADOR
+# ABA CONSULTA - ACESSO SOMENTE ADMINISTRADOR
 # =====================================================
 
 with aba_consulta:
@@ -681,9 +688,9 @@ with aba_consulta:
 
     else:
 
-        # =============================================
-        # ÁREA ADMINISTRATIVA
-        # =============================================
+        # ---------------------------------------------
+        # ÁREA AUTORIZADA DO ADMINISTRADOR
+        # ---------------------------------------------
 
         topo1, topo2 = st.columns([4, 1])
 
@@ -720,9 +727,9 @@ with aba_consulta:
 
             else:
 
-                # =====================================
+                # -------------------------------------
                 # EXPORTAÇÃO EXCEL
-                # =====================================
+                # -------------------------------------
 
                 st.divider()
 
@@ -749,9 +756,9 @@ with aba_consulta:
 
                 st.divider()
 
-                # =====================================
+                # -------------------------------------
                 # SELEÇÃO DO FUNCIONÁRIO
-                # =====================================
+                # -------------------------------------
 
                 opcoes = {
                     (
@@ -796,9 +803,9 @@ with aba_consulta:
 
                 st.divider()
 
-                # =====================================
+                # -------------------------------------
                 # CONVIDADOS VINCULADOS
-                # =====================================
+                # -------------------------------------
 
                 st.markdown("**Convidados vinculados**")
 
@@ -837,7 +844,7 @@ with aba_consulta:
 
                             y.write(
                                 f'Data de nascimento: '
-                                f'{convidado["data_nascimento"]}'
+                                f'{formatar_data_br(convidado["data_nascimento"])}'
                             )
 
                 else:
@@ -847,10 +854,9 @@ with aba_consulta:
                         "convidado cadastrado."
                     )
 
-                # =====================================
+                # -------------------------------------
                 # ADICIONAR OUTRO CONVIDADO
-                # SOMENTE ADMINISTRADOR
-                # =====================================
+                # -------------------------------------
 
                 with st.expander(
                     "➕ Adicionar outro convidado para este funcionário"
@@ -885,8 +891,11 @@ with aba_consulta:
 
                         with d2:
 
-                            novo_parentesco = st.text_input(
-                                "Grau de parentesco *"
+                            novo_parentesco = st.selectbox(
+                                "Grau de parentesco *",
+                                ["Esposa", "Filho", "Mãe", "Pai"],
+                                index=None,
+                                placeholder="Selecione o parentesco"
                             )
 
                             novo_nascimento = st.date_input(
@@ -894,6 +903,7 @@ with aba_consulta:
                                 value=date.today(),
                                 min_value=date(1900, 1, 1),
                                 max_value=date.today(),
+                                format="DD/MM/YYYY",
                                 key="novo_nascimento"
                             )
 
@@ -908,7 +918,7 @@ with aba_consulta:
                         campos_ok = all([
                             novo_nome.strip(),
                             novo_cpf.strip(),
-                            novo_parentesco.strip(),
+                            (novo_parentesco or "").strip(),
                             novo_nascimento
                         ])
 
@@ -927,7 +937,7 @@ with aba_consulta:
 
                                 novo_registro = {
                                     "funcionario_id": funcionario["id"],
-                                    "nome": novo_nome.strip(),
+                                    "nome": formatar_nome(novo_nome),
                                     "idade": int(nova_idade),
                                     "cpf": somente_numeros(novo_cpf),
                                     "grau_parentesco": novo_parentesco.strip(),
