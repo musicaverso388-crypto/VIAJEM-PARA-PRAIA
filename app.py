@@ -21,46 +21,74 @@ st.set_page_config(
 st.markdown("""
 <style>
     .stApp {
-        background: #f4f6f9;
+        background: linear-gradient(180deg, #e7f8f7 0%, #f8f4e8 48%, #fffaf0 100%);
+        color: #163b46;
     }
-
-    [data-testid="stHeader"] {
-        background: transparent;
-    }
-
+    [data-testid="stHeader"] { background: rgba(231, 248, 247, .75); }
+    [data-testid="stSidebar"] { background: linear-gradient(180deg, #d8f1ed, #f5ead2); }
     .main-title {
-        font-size: 1.8rem;
-        font-weight: 750;
-        color: #172554;
+        font-size: 2rem;
+        font-weight: 850;
+        color: #07566a;
+        letter-spacing: -.5px;
     }
-
-    .sub-title {
-        color: #64748b;
-        margin-top: -8px;
+    .sub-title { color: #52727a; margin-top: -7px; margin-bottom: 18px; }
+    .hero-strip {
+        background: linear-gradient(105deg, #087e8b, #20a6a1 58%, #f0a66b);
+        color: white;
+        padding: 17px 22px;
+        border-radius: 16px;
+        margin: 12px 0 22px 0;
+        box-shadow: 0 7px 18px rgba(7, 86, 106, .13);
     }
-
+    .hero-strip strong { font-size: 1.08rem; }
     div[data-testid="stForm"] {
-        background: white;
+        background: rgba(255,255,255,.92);
         padding: 22px;
-        border-radius: 12px;
-        border: 1px solid #e2e8f0;
+        border-radius: 15px;
+        border: 1px solid #d7e9e5;
+        box-shadow: 0 4px 14px rgba(24, 76, 80, .05);
     }
-
     div[data-testid="stExpander"] {
-        background: white;
+        background: rgba(255,255,255,.88);
+        border-radius: 13px;
+        border: 1px solid #d7e9e5;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: #d4e8e3 !important;
+        border-radius: 14px !important;
+        background: rgba(255,255,255,.72);
+    }
+    .stButton > button, .stDownloadButton > button {
         border-radius: 10px;
-        border: 1px solid #e2e8f0;
+        font-weight: 650;
+        border-color: #0b8290;
+    }
+    .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+        background: linear-gradient(90deg, #087e8b, #159e9a);
+        border: 0;
+    }
+    h1, h2, h3 { color: #07566a; }
+    [data-testid="stMetric"] {
+        background: rgba(255,255,255,.82);
+        border: 1px solid #d7e9e5;
+        padding: 12px;
+        border-radius: 13px;
     }
 </style>
 """, unsafe_allow_html=True)
 
 st.markdown(
-    '<div class="main-title">Cadastro de Funcionários e Convidados</div>',
+    '<div class="main-title">🌴 Cadastro de Funcionários e Convidados</div>',
     unsafe_allow_html=True
 )
-
 st.markdown(
-    '<div class="sub-title">Registro e consulta de funcionários e seus convidados.</div>',
+    '<div class="sub-title">Organização dos cadastros para sua viagem à praia.</div>',
+    unsafe_allow_html=True
+)
+st.markdown(
+    '<div class="hero-strip"><strong>☀️ Planeje, organize e aproveite!</strong><br>'
+    'Mantenha os dados dos funcionários e convidados reunidos em um só lugar.</div>',
     unsafe_allow_html=True
 )
 
@@ -800,6 +828,77 @@ with aba_consulta:
                     f'{funcionario["tempo_servico"]}'
                 )
 
+                # -------------------------------------
+                # EDITAR OU EXCLUIR FUNCIONÁRIO
+                # -------------------------------------
+                with st.expander("✏️ Editar dados do funcionário"):
+                    with st.form(f"editar_funcionario_{funcionario['id']}"):
+                        ed1, ed2 = st.columns(2)
+                        with ed1:
+                            edit_matricula = st.text_input(
+                                "Matrícula *", value=str(funcionario.get("matricula", "")),
+                                key=f"edit_mat_{funcionario['id']}"
+                            )
+                            edit_cpf = st.text_input(
+                                "CPF do funcionário *", value=str(funcionario.get("cpf", "")),
+                                key=f"edit_cpf_{funcionario['id']}"
+                            )
+                            edit_tempo = st.text_input(
+                                "Tempo de serviço *", value=str(funcionario.get("tempo_servico", "")),
+                                key=f"edit_tempo_{funcionario['id']}"
+                            )
+                        with ed2:
+                            edit_nome = st.text_input(
+                                "Nome de guerra *", value=str(funcionario.get("nome_guerra", "")),
+                                key=f"edit_nome_{funcionario['id']}"
+                            )
+                            edit_funcao = st.text_input(
+                                "Função *", value=str(funcionario.get("funcao", "")),
+                                key=f"edit_funcao_{funcionario['id']}"
+                            )
+                        salvar_edicao_funcionario = st.form_submit_button(
+                            "💾 Salvar alterações", type="primary", use_container_width=True
+                        )
+                    if salvar_edicao_funcionario:
+                        if not all([edit_matricula.strip(), edit_cpf.strip(), edit_tempo.strip(), edit_nome.strip(), edit_funcao.strip()]):
+                            st.error("Preencha todos os campos do funcionário.")
+                        elif validar_cpf(edit_cpf, "CPF do funcionário"):
+                            try:
+                                supabase.table("funcionarios").update({
+                                    "matricula": edit_matricula.strip(),
+                                    "cpf": somente_numeros(edit_cpf),
+                                    "tempo_servico": edit_tempo.strip(),
+                                    "nome_guerra": formatar_nome(edit_nome),
+                                    "funcao": edit_funcao.strip()
+                                }).eq("id", funcionario["id"]).execute()
+                                st.success("Dados do funcionário atualizados.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Não foi possível editar o funcionário: {exc}")
+
+                if st.button(
+                    "🗑️ Excluir funcionário e todos os convidados",
+                    key=f"pedir_exclusao_func_{funcionario['id']}",
+                    use_container_width=True
+                ):
+                    st.session_state["confirmar_exclusao_funcionario_id"] = funcionario["id"]
+
+                if st.session_state.get("confirmar_exclusao_funcionario_id") == funcionario["id"]:
+                    st.warning("Atenção: esta ação excluirá o funcionário e todos os convidados vinculados. Não poderá ser desfeita.")
+                    conf1, conf2 = st.columns(2)
+                    if conf1.button("Confirmar exclusão", type="primary", key=f"confirmar_func_{funcionario['id']}"):
+                        try:
+                            supabase.table("convidados").delete().eq("funcionario_id", funcionario["id"]).execute()
+                            supabase.table("funcionarios").delete().eq("id", funcionario["id"]).execute()
+                            st.session_state.pop("confirmar_exclusao_funcionario_id", None)
+                            st.success("Funcionário e convidados excluídos.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Não foi possível excluir o funcionário: {exc}")
+                    if conf2.button("Cancelar", key=f"cancelar_func_{funcionario['id']}"):
+                        st.session_state.pop("confirmar_exclusao_funcionario_id", None)
+                        st.rerun()
+
                 st.divider()
 
                 # -------------------------------------
@@ -814,37 +913,94 @@ with aba_consulta:
 
                 if convidados:
 
-                    for i, convidado in enumerate(
-                        convidados,
-                        start=1
-                    ):
+                    for i, convidado in enumerate(convidados, start=1):
 
                         with st.container(border=True):
-
                             x, y = st.columns(2)
+                            x.write(f'**Convidado {i}: {convidado.get("nome", "")}**')
+                            x.write(f'Idade: {convidado.get("idade", "")}')
+                            x.write(f'CPF: {convidado.get("cpf", "")}')
+                            y.write(f'Parentesco: {convidado.get("grau_parentesco", "")}')
+                            y.write(f'Data de nascimento: {formatar_data_br(convidado.get("data_nascimento"))}')
 
-                            x.write(
-                                f'**Convidado {i}: '
-                                f'{convidado.get("nome", "")}**'
-                            )
+                            convidado_id = convidado["id"]
+                            with st.expander(f"✏️ Editar convidado {i}"):
+                                parentescos = ["Esposa", "Marido", "Filho", "Mãe", "Pai"]
+                                parentesco_atual = convidado.get("grau_parentesco")
+                                indice_parentesco = parentescos.index(parentesco_atual) if parentesco_atual in parentescos else None
+                                try:
+                                    nascimento_atual = date.fromisoformat(str(convidado.get("data_nascimento"))[:10])
+                                except (TypeError, ValueError):
+                                    nascimento_atual = date.today()
 
-                            x.write(
-                                f'Idade: {convidado["idade"]}'
-                            )
+                                with st.form(f"editar_convidado_{convidado_id}"):
+                                    gc1, gc2 = st.columns(2)
+                                    with gc1:
+                                        edit_convidado_nome = st.text_input(
+                                            "Nome do convidado *", value=str(convidado.get("nome", "")),
+                                            key=f"edit_guest_nome_{convidado_id}"
+                                        )
+                                        edit_convidado_idade = st.number_input(
+                                            "Idade *", min_value=0, max_value=120,
+                                            value=int(convidado.get("idade") or 0), step=1,
+                                            key=f"edit_guest_idade_{convidado_id}"
+                                        )
+                                        edit_convidado_cpf = st.text_input(
+                                            "CPF do convidado *", value=str(convidado.get("cpf", "")),
+                                            key=f"edit_guest_cpf_{convidado_id}"
+                                        )
+                                    with gc2:
+                                        edit_convidado_parentesco = st.selectbox(
+                                            "Grau de parentesco *", parentescos,
+                                            index=indice_parentesco,
+                                            placeholder="Selecione o parentesco",
+                                            key=f"edit_guest_parentesco_{convidado_id}"
+                                        )
+                                        edit_convidado_nascimento = st.date_input(
+                                            "Data de nascimento *", value=nascimento_atual,
+                                            min_value=date(1900, 1, 1), max_value=date.today(),
+                                            format="DD/MM/YYYY",
+                                            key=f"edit_guest_nascimento_{convidado_id}"
+                                        )
+                                    salvar_edicao_convidado = st.form_submit_button(
+                                        "💾 Salvar alterações do convidado", type="primary",
+                                        use_container_width=True
+                                    )
 
-                            x.write(
-                                f'CPF: {convidado["cpf"]}'
-                            )
+                                if salvar_edicao_convidado:
+                                    if not all([edit_convidado_nome.strip(), edit_convidado_cpf.strip(), str(edit_convidado_parentesco or "").strip()]):
+                                        st.error("Preencha todos os campos do convidado.")
+                                    elif validar_cpf(edit_convidado_cpf, "CPF do convidado"):
+                                        try:
+                                            supabase.table("convidados").update({
+                                                "nome": formatar_nome(edit_convidado_nome),
+                                                "idade": int(edit_convidado_idade),
+                                                "cpf": somente_numeros(edit_convidado_cpf),
+                                                "grau_parentesco": str(edit_convidado_parentesco or "").strip(),
+                                                "data_nascimento": edit_convidado_nascimento.isoformat()
+                                            }).eq("id", convidado_id).execute()
+                                            st.success("Convidado atualizado com sucesso.")
+                                            st.rerun()
+                                        except Exception as exc:
+                                            st.error(f"Não foi possível editar o convidado: {exc}")
 
-                            y.write(
-                                f'Parentesco: '
-                                f'{convidado["grau_parentesco"]}'
-                            )
+                            if st.button("🗑️ Excluir convidado", key=f"pedir_exclusao_guest_{convidado_id}"):
+                                st.session_state["confirmar_exclusao_convidado_id"] = convidado_id
 
-                            y.write(
-                                f'Data de nascimento: '
-                                f'{formatar_data_br(convidado["data_nascimento"])}'
-                            )
+                            if st.session_state.get("confirmar_exclusao_convidado_id") == convidado_id:
+                                st.warning("Confirma a exclusão deste convidado? Esta ação não poderá ser desfeita.")
+                                cg1, cg2 = st.columns(2)
+                                if cg1.button("Confirmar", type="primary", key=f"confirmar_guest_{convidado_id}"):
+                                    try:
+                                        supabase.table("convidados").delete().eq("id", convidado_id).execute()
+                                        st.session_state.pop("confirmar_exclusao_convidado_id", None)
+                                        st.success("Convidado excluído.")
+                                        st.rerun()
+                                    except Exception as exc:
+                                        st.error(f"Não foi possível excluir o convidado: {exc}")
+                                if cg2.button("Cancelar", key=f"cancelar_guest_{convidado_id}"):
+                                    st.session_state.pop("confirmar_exclusao_convidado_id", None)
+                                    st.rerun()
 
                 else:
 
