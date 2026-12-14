@@ -421,7 +421,7 @@ with aba_cadastro:
 
                     parentesco = st.selectbox(
                         "Grau de parentesco *",
-                        ["Esposa", "Filho", "Mãe", "Pai"],
+                        ["Esposa", "Filho", "Mãe", "Pai", "Marido"],
                         index=None,
                         placeholder="Selecione o parentesco",
                         key=f"parentesco_convidado_{i}"
