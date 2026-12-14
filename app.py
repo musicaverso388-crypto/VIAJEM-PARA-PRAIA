@@ -1,4 +1,3 @@
-
 import streamlit as st
 from supabase import create_client, Client
 from datetime import date
@@ -421,7 +420,7 @@ with aba_cadastro:
 
                     parentesco = st.selectbox(
                         "Grau de parentesco *",
-                        ["Esposa", "Filho", "Mãe", "Pai", "Marido"],
+                        ["Esposa", "Marido", "Filho", "Mãe", "Pai"],
                         index=None,
                         placeholder="Selecione o parentesco",
                         key=f"parentesco_convidado_{i}"
@@ -440,7 +439,7 @@ with aba_cadastro:
                     "nome": nome_convidado.strip(),
                     "idade": int(idade_convidado),
                     "cpf": cpf_convidado.strip(),
-                    "parentesco": parentesco.strip(),
+                    "parentesco": str(parentesco or "").strip(),
                     "nascimento": nascimento
                 })
 
@@ -893,7 +892,7 @@ with aba_consulta:
 
                             novo_parentesco = st.selectbox(
                                 "Grau de parentesco *",
-                                ["Esposa", "Filho", "Mãe", "Pai"],
+                                ["Esposa", "Marido", "Filho", "Mãe", "Pai"],
                                 index=None,
                                 placeholder="Selecione o parentesco"
                             )
@@ -918,7 +917,7 @@ with aba_consulta:
                         campos_ok = all([
                             novo_nome.strip(),
                             novo_cpf.strip(),
-                            (novo_parentesco or "").strip(),
+                            str(novo_parentesco or "").strip(),
                             novo_nascimento
                         ])
 
@@ -940,7 +939,7 @@ with aba_consulta:
                                     "nome": formatar_nome(novo_nome),
                                     "idade": int(nova_idade),
                                     "cpf": somente_numeros(novo_cpf),
-                                    "grau_parentesco": novo_parentesco.strip(),
+                                    "grau_parentesco": str(novo_parentesco or "").strip(),
                                     "data_nascimento": novo_nascimento.isoformat()
                                 }
 
